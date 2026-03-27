@@ -1,0 +1,44 @@
+[
+  {
+    "Label": 0,
+    "Nombre": "Delvin",
+    "Carnet": "192379",
+    "Correo": "delvinanro@gmail.com",
+    "Direccion": "Loma_Linda"
+  },
+  {
+    "Label": 1,
+    "Nombre": "Reggys",
+    "Carnet": "221192",
+    "Correo": "reggysjarquin1@gmail.com",
+    "Direccion": "Arge sequeira"
+  },
+  {
+    "Label": 2,
+    "Nombre": "REGGYSALEXANDER",
+    "Carnet": "221193",
+    "Correo": "reggys.jarquin221192@udem.edu.ni",
+    "Direccion": "Los Mangos"
+  },
+  {
+    "Label": 5,
+    "Nombre": "JOrge",
+    "Carnet": "000023",
+    "Correo": "jorge043@gmail.com",
+    "Direccion": "Los Mangos"
+  },
+  {
+    "Label": 6,
+    "Nombre": "Camila",
+    "Carnet": "0001",
+    "Correo": "camila@gmail.com",
+    "Direccion": "Los Mangos"
+  },
+  {
+    "Label": 7,
+    "Nombre": "greta",
+    "Carnet": "000002",
+    "Correo": "Camilita@gmail.com",
+    "Direccion": "Los Mangos"
+  }
+]

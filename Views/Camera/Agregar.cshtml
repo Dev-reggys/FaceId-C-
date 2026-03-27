@@ -1,0 +1,387 @@
+﻿@{
+    ViewData["Title"] = "Agregar nuevo rostro";
+}
+
+<div class="container py-4">
+    <h2 class="mb-3">Registrar nueva persona</h2>
+
+    <div class="alert alert-warning text-center fs-5 fw-bold">
+        Acérquese a la cámara
+    </div>
+
+    <div class="row g-4">
+        <div class="col-md-7">
+            <div class="card shadow-sm">
+                <div class="card-header">
+                    Captura guiada de rostro
+                </div>
+                <div class="card-body text-center">
+                    <video id="video" width="100%" autoplay playsinline class="rounded border"></video>
+                    <canvas id="canvas" width="640" height="480" style="display:none;"></canvas>
+
+                    <div class="mt-3">
+                        <div id="pasoActual" class="fs-4 fw-bold text-primary mb-2"></div>
+                        <div id="flecha" style="font-size:64px; line-height:1;">⬤</div>
+                        <div id="indicacion" class="fs-5 mt-2 fw-semibold"></div>
+                        <div class="mt-3">
+                            <span class="badge bg-primary fs-6">Fotos capturadas: <span id="contador">0</span> / 10</span>
+                        </div>
+                    </div>
+
+                    <div class="mt-4 d-flex justify-content-center gap-2 flex-wrap">
+                        <button type="button" class="btn btn-success btn-lg" onclick="capturar()" id="btnCapturar">
+                            📸 Capturar foto
+                        </button>
+                        <a href="/Camera/Index" class="btn btn-secondary btn-lg" id="btnVolver">Volver</a>
+                        <a href="/Camera/Lista" class="btn btn-outline-dark btn-lg" id="btnLista">📋 Ver registros</a>
+                    </div>
+
+                    <div id="mensajeCaptura" class="mt-3"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-5">
+            <div class="card shadow-sm">
+                <div class="card-header">Datos personales</div>
+                <div class="card-body">
+                    <form id="formulario">
+                        <div class="mb-3">
+                            <label class="form-label">Nombre</label>
+                            <input type="text" id="nombre" class="form-control" required />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Carnet</label>
+                            <input type="text" id="carnet" class="form-control" required />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Correo</label>
+                            <input type="email" id="correo" class="form-control" required />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Dirección</label>
+                            <input type="text" id="direccion" class="form-control" required />
+                        </div>
+
+                        <button type="button" class="btn btn-primary w-100 btn-lg" onclick="guardar()" id="btnGuardar">
+                            💾 Guardar persona
+                        </button>
+                    </form>
+
+                    <div id="mensaje" class="mt-3"></div>
+
+                    <div id="panelCarga" class="mt-4" style="display:none;">
+                        <div class="card border-primary">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <strong id="textoCarga">Preparando datos...</strong>
+                                    <span id="porcentajeCarga">0%</span>
+                                </div>
+
+                                <div class="progress" style="height: 26px;">
+                                    <div id="barraCarga"
+                                         class="progress-bar progress-bar-striped progress-bar-animated"
+                                         role="progressbar"
+                                         style="width: 0%;"
+                                         aria-valuemin="0"
+                                         aria-valuemax="100"
+                                         aria-valuenow="0">
+                                        0%
+                                    </div>
+                                </div>
+
+                                <small class="text-muted d-block mt-2">
+                                    Espere mientras se guardan las fotos y se entrena el modelo facial.
+                                </small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr />
+
+                    <div class="fw-bold mb-2">Secuencia de captura</div>
+                    <ol class="mb-0">
+                        <li>Frente</li>
+                        <li>Gire levemente a la izquierda</li>
+                        <li>Gire más a la izquierda</li>
+                        <li>Frente</li>
+                        <li>Gire levemente a la derecha</li>
+                        <li>Gire más a la derecha</li>
+                        <li>Levante un poco el rostro</li>
+                        <li>Baje un poco el rostro</li>
+                        <li>Frente con ligera sonrisa</li>
+                        <li>Frente final</li>
+                    </ol>
+                </div>
+            </div>
+
+            <div class="card shadow-sm mt-4">
+                <div class="card-header">Miniaturas capturadas</div>
+                <div class="card-body">
+                    <div id="galeria" class="d-flex flex-wrap gap-2"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let imagenesBase64 = [];
+    let paso = 0;
+    let guardando = false;
+    let intervaloCarga = null;
+
+    const pasos = [
+        { texto: "Mire al frente", flecha: "⬤" },
+        { texto: "Gire levemente a la izquierda", flecha: "⬅️" },
+        { texto: "Gire más a la izquierda", flecha: "↖️" },
+        { texto: "Vuelva al frente", flecha: "⬤" },
+        { texto: "Gire levemente a la derecha", flecha: "➡️" },
+        { texto: "Gire más a la derecha", flecha: "↗️" },
+        { texto: "Levante un poco el rostro", flecha: "⬆️" },
+        { texto: "Baje un poco el rostro", flecha: "⬇️" },
+        { texto: "Mire al frente y sonría ligeramente", flecha: "🙂" },
+        { texto: "Última foto: mire al frente", flecha: "✅" }
+    ];
+
+    function actualizarPaso() {
+        const pasoActual = document.getElementById("pasoActual");
+        const flecha = document.getElementById("flecha");
+        const indicacion = document.getElementById("indicacion");
+        const contador = document.getElementById("contador");
+
+        if (paso < pasos.length) {
+            pasoActual.innerText = `Paso ${paso + 1} de 10`;
+            flecha.innerText = pasos[paso].flecha;
+            indicacion.innerText = pasos[paso].texto;
+        } else {
+            pasoActual.innerText = "Captura completa";
+            flecha.innerText = "✅";
+            indicacion.innerText = "Ya tiene las 10 fotos mínimas requeridas";
+        }
+
+        contador.innerText = imagenesBase64.length;
+    }
+
+    function setBotonesHabilitados(habilitado) {
+        document.getElementById("btnCapturar").disabled = !habilitado;
+        document.getElementById("btnGuardar").disabled = !habilitado;
+        document.getElementById("nombre").disabled = !habilitado;
+        document.getElementById("carnet").disabled = !habilitado;
+        document.getElementById("correo").disabled = !habilitado;
+        document.getElementById("direccion").disabled = !habilitado;
+
+        const btnVolver = document.getElementById("btnVolver");
+        const btnLista = document.getElementById("btnLista");
+
+        if (!habilitado) {
+            btnVolver.classList.add("disabled");
+            btnLista.classList.add("disabled");
+            btnVolver.setAttribute("tabindex", "-1");
+            btnLista.setAttribute("tabindex", "-1");
+            btnVolver.setAttribute("aria-disabled", "true");
+            btnLista.setAttribute("aria-disabled", "true");
+        } else {
+            btnVolver.classList.remove("disabled");
+            btnLista.classList.remove("disabled");
+            btnVolver.removeAttribute("tabindex");
+            btnLista.removeAttribute("tabindex");
+            btnVolver.removeAttribute("aria-disabled");
+            btnLista.removeAttribute("aria-disabled");
+        }
+    }
+
+    function mostrarCarga() {
+        document.getElementById("panelCarga").style.display = "block";
+        actualizarCarga(0, "Preparando datos...");
+    }
+
+    function ocultarCarga() {
+        document.getElementById("panelCarga").style.display = "none";
+    }
+
+    function actualizarCarga(valor, texto) {
+        const barra = document.getElementById("barraCarga");
+        const porcentaje = document.getElementById("porcentajeCarga");
+        const textoCarga = document.getElementById("textoCarga");
+
+        barra.style.width = `${valor}%`;
+        barra.setAttribute("aria-valuenow", valor);
+        barra.innerText = `${valor}%`;
+        porcentaje.innerText = `${valor}%`;
+        textoCarga.innerText = texto;
+    }
+
+    function iniciarCargaSimulada() {
+        let progreso = 0;
+
+        if (intervaloCarga) {
+            clearInterval(intervaloCarga);
+        }
+
+        intervaloCarga = setInterval(() => {
+            if (progreso < 25) {
+                progreso += 5;
+                actualizarCarga(progreso, "Validando información...");
+            }
+            else if (progreso < 50) {
+                progreso += 3;
+                actualizarCarga(progreso, "Guardando fotografías...");
+            }
+            else if (progreso < 80) {
+                progreso += 2;
+                actualizarCarga(progreso, "Procesando imágenes...");
+            }
+            else if (progreso < 92) {
+                progreso += 1;
+                actualizarCarga(progreso, "Entrenando modelo facial...");
+            }
+        }, 250);
+    }
+
+    function finalizarCargaExitosa() {
+        if (intervaloCarga) {
+            clearInterval(intervaloCarga);
+            intervaloCarga = null;
+        }
+
+        actualizarCarga(100, "Registro completado correctamente");
+    }
+
+    function detenerCargaConError() {
+        if (intervaloCarga) {
+            clearInterval(intervaloCarga);
+            intervaloCarga = null;
+        }
+    }
+
+    navigator.mediaDevices.getUserMedia({ video: true })
+        .then(stream => {
+            document.getElementById("video").srcObject = stream;
+        })
+        .catch(err => {
+            document.getElementById("mensaje").innerHTML =
+                `<div class="alert alert-danger">Error al acceder a la cámara: ${err}</div>`;
+        });
+
+    function capturar() {
+        const mensajeCaptura = document.getElementById("mensajeCaptura");
+
+        if (guardando) {
+            return;
+        }
+
+        if (paso >= 10) {
+            mensajeCaptura.innerHTML = `<div class="alert alert-info">Ya capturaste las 10 fotos requeridas.</div>`;
+            return;
+        }
+
+        const video = document.getElementById("video");
+        const canvas = document.getElementById("canvas");
+        const context = canvas.getContext("2d");
+
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        const imagenBase64 = canvas.toDataURL("image/png");
+        imagenesBase64.push(imagenBase64);
+
+        agregarMiniatura(imagenBase64, paso + 1);
+
+        paso++;
+        actualizarPaso();
+
+        if (paso < 10) {
+            mensajeCaptura.innerHTML = `<div class="alert alert-success">Foto ${paso} capturada. Sigue la siguiente indicación.</div>`;
+        } else {
+            mensajeCaptura.innerHTML = `<div class="alert alert-success">Has completado las 10 fotos requeridas.</div>`;
+        }
+    }
+
+    function agregarMiniatura(imagen, numero) {
+        const galeria = document.getElementById("galeria");
+
+        const img = document.createElement("img");
+        img.src = imagen;
+        img.alt = `Foto ${numero}`;
+        img.style.width = "90px";
+        img.style.height = "70px";
+        img.style.objectFit = "cover";
+        img.style.border = "2px solid #ccc";
+        img.style.borderRadius = "8px";
+
+        galeria.appendChild(img);
+    }
+
+    async function guardar() {
+        const mensaje = document.getElementById("mensaje");
+
+        if (guardando) {
+            return;
+        }
+
+        if (imagenesBase64.length < 10) {
+            mensaje.innerHTML = `<div class="alert alert-warning">Debes capturar al menos 10 fotos antes de guardar.</div>`;
+            return;
+        }
+
+        const nombre = document.getElementById("nombre").value.trim();
+        const carnet = document.getElementById("carnet").value.trim();
+        const correo = document.getElementById("correo").value.trim();
+        const direccion = document.getElementById("direccion").value.trim();
+
+        if (!nombre || !carnet || !correo || !direccion) {
+            mensaje.innerHTML = `<div class="alert alert-warning">Completa todos los datos personales antes de guardar.</div>`;
+            return;
+        }
+
+        const data = {
+            nombre: nombre,
+            carnet: carnet,
+            correo: correo,
+            direccion: direccion,
+            imagenesBase64: imagenesBase64
+        };
+
+        try {
+            guardando = true;
+            mensaje.innerHTML = "";
+            mostrarCarga();
+            setBotonesHabilitados(false);
+            iniciarCargaSimulada();
+
+            const response = await fetch('/Camera/Registrar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                finalizarCargaExitosa();
+                mensaje.innerHTML = `<div class="alert alert-success mt-3">Persona registrada correctamente con 10 fotos.</div>`;
+
+                setTimeout(() => {
+                    window.location.href = "/Camera/Lista";
+                }, 1400);
+            } else {
+                detenerCargaConError();
+                actualizarCarga(0, "No se pudo completar el registro");
+                mensaje.innerHTML = `<div class="alert alert-danger mt-3">Error: ${result.error ?? 'No se pudo registrar.'}</div>`;
+                setBotonesHabilitados(true);
+                guardando = false;
+            }
+        } catch (e) {
+            detenerCargaConError();
+            actualizarCarga(0, "Error durante el guardado");
+            mensaje.innerHTML = `<div class="alert alert-danger mt-3">Error de red o servidor.</div>`;
+            setBotonesHabilitados(true);
+            guardando = false;
+        }
+    }
+
+    actualizarPaso();
+</script>

@@ -1,0 +1,211 @@
+﻿@{
+    ViewData["Title"] = "Face Id";
+}
+
+<div class="container py-4">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+            <h2 class="mb-0">FaceID</h2>
+            <small class="text-muted">Detección y reconocimiento en tiempo real</small>
+        </div>
+        <span class="badge bg-dark" id="estado">Conectando...</span>
+    </div>
+
+    <div class="row g-3">
+        <!-- Cámara + Resultado -->
+        <div class="col-lg-7">
+            <div class="card shadow-sm">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <span>Cámara</span>
+                    <span class="text-muted small">
+                        Rostros: <strong id="rostros">0</strong>
+                    </span>
+                    <div style="margin-bottom:15px;">
+                        <a href="/Camera/Agregar" class="btn btn-primary">
+                            ➕ Agregar nuevo rostro
+                        </a>
+                    </div>
+                </div>
+             
+
+                <div class="card-body">
+                    <!-- Video oculto (solo para capturar frames) -->
+                    <video id="video" width="640" height="480" autoplay playsinline class="d-none"></video>
+                    <canvas id="canvas" width="640" height="480" style="display:none;"></canvas>
+
+                    <!-- Imagen resultante con cuadro + nombre -->
+                    <img id="result" class="img-fluid rounded border" alt="Resultado" />
+
+                    <div class="mt-2 text-muted small" id="info">
+                        Inicializando cámara...
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Datos personales -->
+        <div class="col-lg-5">
+            <div class="card shadow-sm">
+                <div class="card-header">
+                    <span>Persona reconocida</span>
+                </div>
+
+                <div class="card-body">
+                    <div class="mb-2">
+                        <h4 class="mb-0" id="nombre">Desconocido</h4>
+                        <small class="text-muted">
+                            Confianza: <span id="confianza">-</span> |
+                            Label: <span id="label">-</span> |
+                            <span id="ts">-</span>
+                        </small>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <tbody>
+                                <tr>
+                                    <th style="width:40%">Carnet</th>
+                                    <td id="carnet">-</td>
+                                </tr>
+                                <tr>
+                                    <th>Dirección</th>
+                                    <td id="direccion">-</td>
+                                </tr>
+                                <tr>
+                                    <th>Correo</th>
+                                    <td id="correo">-</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="alert alert-warning mb-0 d-none" id="alerta">
+                        No se reconoce a la persona. Acércate a la cámara e intenta de nuevo.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <a href="/Camera/Lista" class="btn btn-outline-dark btn-lg">📋 Ver registros</a>
+</div>
+
+<style>
+    .card {
+        border-radius: 12px;
+    }
+
+    .card-header {
+        background: #f8f9fa;
+    }
+</style>
+
+<script>
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("canvas");
+    const resultImg = document.getElementById("result");
+    const info = document.getElementById("info");
+    const ctx = canvas.getContext("2d");
+
+    const elEstado = document.getElementById("estado");
+    const elRostros = document.getElementById("rostros");
+
+    const elNombre = document.getElementById("nombre");
+    const elConf = document.getElementById("confianza");
+    const elLabel = document.getElementById("label");
+    const elTs = document.getElementById("ts");
+
+    const elCarnet = document.getElementById("carnet");
+    const elDireccion = document.getElementById("direccion");
+    const elCorreo = document.getElementById("correo");
+    const elAlerta = document.getElementById("alerta");
+
+    let lastInfoOk = false;
+
+    // Iniciar cámara una vez
+    navigator.mediaDevices.getUserMedia({ video: true })
+        .then(stream => {
+            video.srcObject = stream;
+            video.onloadedmetadata = () => {
+                video.play();
+                info.innerText = "Cámara lista. Procesando...";
+                detectFaceLoop();
+                refreshReconocimientoLoop();
+            };
+        })
+        .catch(err => {
+            console.error("Error cámara: ", err);
+            info.innerText = "Error al acceder a la cámara.";
+            elEstado.textContent = "Error cámara";
+            elEstado.className = "badge bg-danger";
+        });
+
+    // Enviar frames al servidor overlay
+    async function detectFaceLoop() {
+        try {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL("image/png");
+
+            const formData = new FormData();
+            formData.append("imageBase64", dataUrl);
+
+            const response = await fetch("/Camera/DetectFace", {
+                method: "POST",
+                body: formData
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                resultImg.src = result.image;
+                lastInfoOk = true;
+            } else {
+                lastInfoOk = false;
+            }
+        } catch (e) {
+            lastInfoOk = false;
+        }
+
+        requestAnimationFrame(detectFaceLoop);
+    }
+
+    // Consultar datos del último reconocimiento tabla
+    async function refreshReconocimientoLoop() {
+        try {
+            const res = await fetch("/Camera/UltimoReconocimiento", { cache: "no-store" });
+            const data = await res.json();
+
+            elRostros.textContent = data.rostros ?? 0;
+            elConf.textContent = (data.confianza ?? "-").toString();
+            elLabel.textContent = (data.label ?? "-").toString();
+            elTs.textContent = data.timestamp ?? "-";
+
+            if (data.encontrado) {
+                elEstado.textContent = "Reconocido";
+                elEstado.className = "badge bg-success";
+                elAlerta.classList.add("d-none");
+
+                elNombre.textContent = data.persona?.nombre ?? data.nombre ?? "Desconocido";
+                elCarnet.textContent = data.persona?.carnet ?? "-";
+                elDireccion.textContent = data.persona?.direccion ?? "-";
+                elCorreo.textContent = data.persona?.correo ?? "-";
+            } else {
+                elEstado.textContent = "Desconocido";
+                elEstado.className = "badge bg-secondary";
+                elAlerta.classList.remove("d-none");
+
+                elNombre.textContent = data.nombre ?? "Desconocido";
+                elCarnet.textContent = "-";
+                elDireccion.textContent = "-";
+                elCorreo.textContent = "-";
+            }
+
+            info.innerText = lastInfoOk ? "Procesando en tiempo real" : "Procesando...";
+
+        } catch (e) {
+            elEstado.textContent = "Error";
+            elEstado.className = "badge bg-danger";
+        }
+
+        setTimeout(refreshReconocimientoLoop, 400);
+    }
+</script>

@@ -1,0 +1,81 @@
+﻿@model List<FaceId.Models.PersonaInfo>
+
+@{
+    ViewData["Title"] = "Lista de rostros registrados";
+}
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Rostros registrados</h2>
+        <div class="d-flex gap-2">
+            <a href="/Camera/Agregar" class="btn btn-primary">➕ Nuevo rostro</a>
+            <a href="/Camera/Index" class="btn btn-secondary">Volver</a>
+        </div>
+    </div>
+
+    <div id="mensaje"></div>
+
+    @if (Model == null || Model.Count == 0)
+    {
+        <div class="alert alert-info">No hay usuarios registrados.</div>
+    }
+    else
+    {
+        <div class="row g-4">
+            @foreach (var persona in Model)
+            {
+                var rutaImagen = $"/Caras/{persona.Label}/1.png";
+
+                <div class="col-md-6 col-lg-4">
+                    <div class="card shadow-sm h-100">
+                        <img src="@rutaImagen" class="card-img-top" style="height:240px; object-fit:cover;" alt="Foto de @persona.Nombre" />
+                        <div class="card-body">
+                            <h5 class="card-title">@persona.Nombre</h5>
+                            <p class="mb-1"><strong>Label:</strong> @persona.Label</p>
+                            <p class="mb-1"><strong>Carnet:</strong> @persona.Carnet</p>
+                            <p class="mb-1"><strong>Correo:</strong> @persona.Correo</p>
+                            <p class="mb-3"><strong>Dirección:</strong> @persona.Direccion</p>
+
+                            <button class="btn btn-danger w-100" onclick="eliminarPersona(@persona.Label, '@persona.Nombre')">
+                                🗑️ Eliminar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<script>
+    async function eliminarPersona(label, nombre) {
+        const confirmado = confirm(`¿Deseas eliminar a ${nombre}? Esta acción borrará sus fotos y volverá a entrenar el modelo.`);
+
+        if (!confirmado) return;
+
+        const mensaje = document.getElementById("mensaje");
+
+        try {
+            const response = await fetch('/Camera/Eliminar', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(label)
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                mensaje.innerHTML = `<div class="alert alert-success">${result.message}</div>`;
+                setTimeout(() => {
+                    location.reload();
+                }, 1000);
+            } else {
+                mensaje.innerHTML = `<div class="alert alert-danger">Error: ${result.error ?? 'No se pudo eliminar.'}</div>`;
+            }
+        } catch (e) {
+            mensaje.innerHTML = `<div class="alert alert-danger">Error de red o servidor.</div>`;
+        }
+    }
+</script>
